@@ -32,9 +32,10 @@ What Fleet's API does not offer at all is declared out of scope in `runner.json`
 
 | `runner.json` | declares | why |
 |---|---|---|
-| `tiers: ["wire"]`, `version: "v6"`, `cost: false` | serialization only, up to v6 | Fleet is a serialization / transaction-building SDK: it evaluates no script (its compiler and mock chain delegate to sigmastate-js). v6 is in scope because boxes, transactions and constants from v6 blocks go through the same entry points as earlier ones. The v6 data types Fleet does not implement yet (`UnsignedBigInt`, `Header`, `Option` constants) are coal, as `not-implemented`. |
+| `tiers: ["wire"]`, `version: "v6"`, `cost: false` | serialization only, up to v6 | Fleet is a serialization / transaction-building SDK: it evaluates no script (its compiler and mock chain delegate to sigmastate-js). v6 is in scope because boxes, transactions and constants from v6 blocks go through the same entry points as earlier ones. Fleet does not implement the new data types yet (`UnsignedBigInt`, `Header` and `Option` constants): a row where it has to read one is coal, as `not-implemented`. |
 | `kinds: ["Constant", "Box", "Transaction"]` | the wire kinds graded | Fleet's serializer covers constants (`SConstant`), boxes and transactions. It parses no ErgoTree body (its `ErgoTree` class reads the header, constants and template, never the body; a tree without the size flag is only walked to find its end), and has no bare `SigmaBoolean`, `Header` or block-transactions entry point. |
 | `activation: false` | no rule tied to the activated script version | Fleet has no notion of the activated version: it does not validate consensus, so refusing a box whose tree is above it is the node's job. |
+| `scripts: false` | no refusal for a script inside an object | Fleet holds a box's script as bytes and writes the same bytes back: refusing the box for what its script says is the node's job. What is decided outside the script stays in scope, and so does a script the node takes and writes back as other bytes, since the transaction's id is the hash of those. |
 
 Kinds `Constant`, `Box`, `Transaction` dispatch to fleet's serializers.
 
@@ -90,10 +91,11 @@ output directory.
 
 ## Status
 
-Full run of 2026-12-23, over SANTA `59e17bc` and Fleet `c165482` (the
+Full run of 2026-12-23, over SANTA `d619a5e` and Fleet `f93ecb1` (the
 [scoreboard](https://mwaddip.github.io/santa/) has the current grades). The cells count,
 as conform does, the rows where Fleet does what the JVM does: writes the same bytes, or
-refuses the input. `not-implemented` rows have their own column; they are red too.
+refuses the input. `not-implemented` rows have their own column; they are red too. The
+285 rows the JVM refuses for a script are out of scope (`scripts: false`) and not counted.
 
 | slice | kind | round-trip | reject | not-impl |
 |---|---|---|---|---|
@@ -101,18 +103,18 @@ refuses the input. `not-implemented` rows have their own column; they are red to
 | | Box | 11/11 | | |
 | | Transaction | 17/17 | | |
 | `wire/v5/authored` | Constant | | | 5 |
-| | Box | 5/5 | 4/6 | |
-| | Transaction | 4/8 | 2/4 | 6 |
+| | Box | 5/5 | 4/4 | |
+| | Transaction | 4/8 | 2/2 | 6 |
 | `wire/v6/authored` | Constant | 4/7 | 1/3 | 8 |
-| | Box | 196/233 | 17/140 | 2 |
-| | Transaction | 216/286 | 27/180 | 4 |
+| | Box | 196/233 | 9/13 | 1 |
+| | Transaction | 216/286 | 18/28 | 3 |
 
-Zero `panicked`. The 421 red rows, by cause:
+Zero `panicked`. The 153 red rows, by cause:
 
 | rows | cause |
 |---|---|
-| 282 | Fleet accepts bytes the JVM refuses. In 266 of them the JVM refuses a box's script, which Fleet copies without checking it. The other 16 are checks on fields, registers and constants, for example the creation height range, the type depth or v6 types in a context extension. |
 | 42 | Fleet refuses a register or a context extension that holds a value other than a constant (such as `TrueLeaf`, `GroupGenerator`, a collection or `Tuple` node): "Unexpected type code". |
 | 36 | Fleet writes other bytes. In 32 of them the JVM writes a box's script back from its parsed form (a `TrueLeaf` opcode becomes the constant `true`, a declared size is recomputed) and Fleet copies it. In 2 a script's declared size is too small: Fleet cuts the script there and reads the next bytes as the creation height. In 2 the entries of a context extension come out in another order. |
 | 36 | Fleet refuses what the JVM reads: counts, lengths and indices that the JVM wraps to a signed 32-bit integer (18), boxes over 4096 bytes (16), a script whose declared size is too large (2). |
-| 25 | `not-implemented`: `String` (11), `Header` (7), `UnsignedBigInt`, `Option` and function (6) constants, and one invalid ProveDlog key. |
+| 23 | `not-implemented`: `String` (11), `Header` (7), `UnsignedBigInt` (2) and function (2) constants, and one invalid ProveDlog key. |
+| 16 | Fleet accepts bytes the JVM refuses for a field, a register or a constant, for example the creation height range, the type depth or v6 types in a context extension. |
