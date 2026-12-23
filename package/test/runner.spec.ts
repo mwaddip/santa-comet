@@ -64,12 +64,11 @@ describe("outcome mapping", () => {
     });
   });
 
-  it("fleet's own 'not implemented' error → not-implemented (SigmaProp beyond ProveDlog)", () => {
-    // SSigmaProp constant (type 0x08) whose proposition byte is 0xce (ProveDHTuple),
-    // not 0xcd (ProveDlog): fleet's dataSerializer breaks without returning and falls
-    // to its bottom-of-function throw "Parsing error: '0x8' type not implemented."
-    // — the '0x8' is the SigmaProp TYPE code, not the 0xce proposition byte.
-    expect(runWireEntry(v({ bytes_hex: "08ce" }))).toEqual({
+  it("fleet's own 'not implemented' error → not-implemented (a type without a data serializer)", () => {
+    // SAny constant (type 0x61): fleet reads the type, then its dataSerializer falls to its
+    // bottom-of-function throw "Parsing error: '0x61' type not implemented." The JVM has no
+    // data serializer for SAny either, so this pin does not depend on fleet's coverage.
+    expect(runWireEntry(v({ bytes_hex: "61" }))).toEqual({
       bytes_hex: null,
       error: "not-implemented"
     });
@@ -114,26 +113,9 @@ describe("outcome mapping", () => {
 });
 
 describe("Transaction round-trip", () => {
-  // FINDING (2026-06-05, fleet @ master): all 17 corpus transactions error in
-  // fleet's deserializer — a corpus-level fact verified externally; this suite
-  // pins only the fixture entry's classification. Verified mechanism (tx_466f1aef): readErgoTree
-  // (boxSerializer.ts) handles only the fee contract, P2PK, and size-flagged
-  // trees — a general-script output without the size bit throws "ErgoTree
-  // parsing without the size flag is not supported." The bytes are verbatim
-  // from fleet's own _test-vectors (JVM canonicalization changed nothing), so
-  // fleet's specs never deserialize these. The runner's faithful outcome is
-  // `errored` — fleet HAS a Transaction serializer; it rejected blessed bytes
-  // (a per-input divergence), which is not the kind-level `not-implemented`.
-  // This test pins the CLASSIFICATION, not the divergence: when fleet grows
-  // unsized-tree parsing, flip this to the round-trip assertion the other
-  // suites use. The corpus-wide grade lives in the e2e tally, not here.
   for (const e of fixture("Transaction").entries) {
-    it(`faithfully reports fleet's parse rejection of ${e.name} as errored`, () => {
-      const r = runWireEntry(e);
-      expect(r.bytes_hex).toBeNull();
-      expect(r.error).toBe("errored");
-      // fleet's rejection message (e.g. the unsized-tree error) rides in `reason`.
-      expect(r.reason).toBeTruthy();
+    it(`round-trips ${e.name}`, () => {
+      expect(runWireEntry(e)).toEqual({ bytes_hex: e.bytes_hex, error: null });
     });
   }
 });
