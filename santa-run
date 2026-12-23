@@ -13,7 +13,7 @@
 # build the filtered dependency closure, run. Mutating the checkout is fine — it
 # is santa's disposable per-runner cache.
 #
-# Toolchain self-provisioned (mise.toml: node 22, pnpm 9) — re-exec once under
+# Toolchain self-provisioned (mise.toml: node 22.18, pnpm 12) — re-exec once under
 # `mise exec` so node+pnpm are on PATH for the whole subtree. The orchestrator
 # stays toolchain-agnostic; `mise` on PATH is the one bootstrap dep. santa-run
 # trusts its own co-located config (toml and script live together — no new surface).
@@ -35,12 +35,14 @@ fleet="$impl/fleet"
 rsync -a --delete --exclude node_modules --exclude dist \
   "$here/package/" "$fleet/packages/santa-comet/"
 cd "$fleet"
+# Run a step quietly; if it fails, print what it said (pnpm writes its errors to stdout) and keep its exit code.
+quiet() { local log rc=0; log="$("$@" 2>&1)" || { rc=$?; printf '%s\n' "$log" >&2; }; return "$rc"; }
 # --no-frozen-lockfile is explicit: under CI=true pnpm defaults to frozen and
 # would refuse the lockfile-unknown workspace package we just dropped in.
-pnpm install --no-frozen-lockfile >/dev/null
+quiet pnpm install --no-frozen-lockfile
 # Build comet + its workspace dependency closure (serializer → common, crypto),
 # topological order. Quoted: "..." is pnpm filter syntax, not a glob.
-pnpm --filter "santa-comet..." run build >/dev/null
+quiet pnpm --filter "santa-comet..." run build
 # --max-old-space-size: a bounded file's child runs under the same flags, and V8's own default heap limit could
 # stop a row within its budget; a large ceiling leaves the bound to the watchdog (src/harness/bounds.ts).
 # exec: the runner takes this script's pid, so a signal sent to santa-run reaches it (and it takes a bounded child's
