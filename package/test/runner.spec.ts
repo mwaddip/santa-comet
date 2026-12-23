@@ -120,6 +120,18 @@ describe("Transaction round-trip", () => {
   }
 });
 
+describe("v6 round-trip", () => {
+  // From SANTA's v6 slot (activated 3): a ProveDHTuple constant, a box whose script calls a v6 method,
+  // a transaction with a typed context extension.
+  for (const kind of ["Constant", "Box", "Transaction"]) {
+    for (const e of fixture(`v6/${kind}`).entries) {
+      it(`round-trips ${e.name}`, () => {
+        expect(runWireEntry(e)).toEqual({ bytes_hex: e.bytes_hex, error: null });
+      });
+    }
+  }
+});
+
 describe("a schema the runner was not written for", () => {
   // SANTA runner-integration §3: a newer version of santa-wire, a tier this runner does not mount, or no schema at
   // all answers the tier-neutral not-implemented for every entry, and is never read as santa-wire/v1 (here an entry
