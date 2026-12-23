@@ -1,6 +1,7 @@
 # Comet's toolchain, self-provisioned by santa-run (runner-integration contract §3).
-# pnpm 9: fleet's lockfileVersion is 9.0 (pnpm 9's native format), and pnpm 10's
-# build-script blocking requires interactive approval — wrong for a headless run.
+# Both follow fleet's package.json `engines` (node >= 22.18, pnpm >= 12): pnpm 9 refuses to install there, and
+# fleet's build fails under an older node 22 (a plain "22" would keep one that mise already has). pnpm 12 stops
+# with ERR_PNPM_IGNORED_BUILDS on a build script that nobody approved; fleet's install has none today.
 [tools]
-node = "22"
-pnpm = "9"
+node = "22.18"
+pnpm = "12"

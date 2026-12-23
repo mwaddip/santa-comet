@@ -1,7 +1,7 @@
 {
   "name": "comet",
   "label": "comet (fleet-sdk · pure-TS)",
-  "version": "v5",
+  "version": "v6",
   "tiers": ["wire"],
   "cost": false,
   "kinds": ["Constant", "Box", "Transaction"],

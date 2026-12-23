@@ -26,14 +26,14 @@ implementation under test is whatever checkout SANTA provides (`runner.json`'s
 
 Comet is graded on Fleet's **public API, at full depth**: anything Fleet exports
 and a user could call. A failure there on bytes the node produces is coal (e.g.
-`deserializeTransaction` refusing an unsized ErgoTree), a gap to fix in Fleet.
+`deserializeTransaction` refusing a `Tuple` node in a register), a gap to fix in Fleet.
 What Fleet's API does not offer at all is declared out of scope in `runner.json`
 (SANTA runner-integration §2), each with its reason:
 
 | `runner.json` | declares | why |
 |---|---|---|
-| `tiers: ["wire"]`, `version: "v5"`, `cost: false` | serialization only, v5 | Fleet is a serialization / transaction-building SDK: it evaluates no script (its compiler and mock chain delegate to sigmastate-js), and its type system has no v6 data types (`UnsignedBigInt`, `Header`, `Option` constants). |
-| `kinds: ["Constant", "Box", "Transaction"]` | the wire kinds graded | Fleet's serializer covers constants (`SConstant`), boxes and transactions. It parses no ErgoTree body (its `ErgoTree` class reads the header, constants and template, never the body), and has no bare `SigmaBoolean`, `Header` or block-transactions entry point. |
+| `tiers: ["wire"]`, `version: "v6"`, `cost: false` | serialization only, up to v6 | Fleet is a serialization / transaction-building SDK: it evaluates no script (its compiler and mock chain delegate to sigmastate-js). v6 is in scope because boxes, transactions and constants from v6 blocks go through the same entry points as earlier ones. The v6 data types Fleet does not implement yet (`UnsignedBigInt`, `Header`, `Option` constants) are coal, as `not-implemented`. |
+| `kinds: ["Constant", "Box", "Transaction"]` | the wire kinds graded | Fleet's serializer covers constants (`SConstant`), boxes and transactions. It parses no ErgoTree body (its `ErgoTree` class reads the header, constants and template, never the body; a tree without the size flag is only walked to find its end), and has no bare `SigmaBoolean`, `Header` or block-transactions entry point. |
 | `activation: false` | no rule tied to the activated script version | Fleet has no notion of the activated version: it does not validate consensus, so refusing a box whose tree is above it is the node's job. |
 
 Kinds `Constant`, `Box`, `Transaction` dispatch to fleet's serializers.
@@ -41,7 +41,7 @@ Kinds `Constant`, `Box`, `Transaction` dispatch to fleet's serializers.
 ## Build / run
 
 ```bash
-# dev loop (ambient node+pnpm; mise only lives in santa-run):
+# dev loop (ambient node >= 22.18 and pnpm >= 12, which fleet asks for; mise only lives in santa-run):
 SANTA_DIR=~/projects/santa FLEET_IMPL=~/projects/fleet ./dev test   # sync → install → build → vitest
 ./dev run <santa-dir> <out-dir>            # exercise the real santa-run path
 
@@ -90,17 +90,29 @@ output directory.
 
 ## Status
 
-First full run over `vectors/wire/v5/vendored` (213 entries): **185 round-trips
-green, zero byte-mismatches** — when fleet can parse, it re-serializes
-byte-identically. The honest gaps:
+Full run of 2026-12-23, over SANTA `59e17bc` and Fleet `c165482` (the
+[scoreboard](https://mwaddip.github.io/santa/) has the current grades). The cells count,
+as conform does, the rows where Fleet does what the JVM does: writes the same bytes, or
+refuses the input. `not-implemented` rows have their own column; they are red too.
 
-| kind | grade | why |
-|---|---|---|
-| Box | 10/11 | `box_6` errored — same root cause as Transaction |
-| Constant | 175/178 | 3 × `not-implemented` — **finding:** SigmaProp constants (all ProveDlog). Fleet deserializes them fine, but its serialize side can't consume its own deserialized form (raw 33-byte point vs the nested `SConstant` the constructor API produces) and throws its "SigmaProp operation not implemented" gap error — a deserialize→serialize asymmetry that breaks `SConstant.from().serialize()` for every SigmaProp constant. |
-| Transaction | 0/17 errored | **finding:** fleet's `readErgoTree` parses only the fee contract, P2PK, and size-flagged trees; every corpus tx carries a general-script output without the size bit. The bytes are verbatim from fleet's own `_test-vectors` — fleet's specs never deserialize them. |
-| SigmaBoolean | 0/7 | `not-implemented` ×7 — no bare entry point |
+| slice | kind | round-trip | reject | not-impl |
+|---|---|---|---|---|
+| `wire/v5/vendored` | Constant | 178/178 | | |
+| | Box | 11/11 | | |
+| | Transaction | 17/17 | | |
+| `wire/v5/authored` | Constant | | | 5 |
+| | Box | 5/5 | 4/6 | |
+| | Transaction | 4/8 | 2/4 | 6 |
+| `wire/v6/authored` | Constant | 4/7 | 1/3 | 8 |
+| | Box | 196/233 | 17/140 | 2 |
+| | Transaction | 216/286 | 27/180 | 4 |
 
-Zero `panicked`. The Transaction limitation is pinned (as classification) in
-`package/test/runner.spec.ts` and flips to a round-trip assertion when fleet
-grows unsized-tree parsing.
+Zero `panicked`. The 421 red rows, by cause:
+
+| rows | cause |
+|---|---|
+| 282 | Fleet accepts bytes the JVM refuses. In 266 of them the JVM refuses a box's script, which Fleet copies without checking it. The other 16 are checks on fields, registers and constants, for example the creation height range, the type depth or v6 types in a context extension. |
+| 42 | Fleet refuses a register or a context extension that holds a value other than a constant (such as `TrueLeaf`, `GroupGenerator`, a collection or `Tuple` node): "Unexpected type code". |
+| 36 | Fleet writes other bytes. In 32 of them the JVM writes a box's script back from its parsed form (a `TrueLeaf` opcode becomes the constant `true`, a declared size is recomputed) and Fleet copies it. In 2 a script's declared size is too small: Fleet cuts the script there and reads the next bytes as the creation height. In 2 the entries of a context extension come out in another order. |
+| 36 | Fleet refuses what the JVM reads: counts, lengths and indices that the JVM wraps to a signed 32-bit integer (18), boxes over 4096 bytes (16), a script whose declared size is too large (2). |
+| 25 | `not-implemented`: `String` (11), `Header` (7), `UnsignedBigInt`, `Option` and function (6) constants, and one invalid ProveDlog key. |

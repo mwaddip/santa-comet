@@ -1,0 +1,18 @@
+{
+  "schema": "santa-wire/v1",
+  "op": "Transaction.context_extension_v6_type",
+  "blessed_by": "jvm:sigma-state-6.0.7",
+  "entries": [
+    {
+      "name": "ext-tuple-int-bigint-accept#6",
+      "kind": "Transaction",
+      "source": "santa:authored-context-extension-parse",
+      "description": "Spending-proof extension {1: (1, BigInt(1)): (Int, BigInt)}: the tuple twin. Round-trip identity.",
+      "bytes_hex": "01a05d90c50251aea28100ccaa1da38004fb5a04154bfa300a600f3c10d130816a00010140060201010000018094ebdc030008d3010000",
+      "version": {
+        "activated": 3,
+        "ergoTree": 3
+      }
+    }
+  ]
+}

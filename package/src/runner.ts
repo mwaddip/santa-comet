@@ -16,7 +16,7 @@ import { type RunFile, mainOne, mainRun } from "./harness/run.js";
 /** One wire entry of a santa-wire/v1 vector (runner-contract-wire §1). The runner
  *  trusts the vector shape (schema-validated upstream); version is an input the
  *  contract requires us to accept — fleet's serializers have no version knob, so
- *  it does not alter behavior here (v5 corpus == fleet's v5-era behavior). */
+ *  it does not alter behavior here: a v6 entry takes the same path as a v5 one. */
 export interface WireEntry {
   name: string;
   kind: string;
