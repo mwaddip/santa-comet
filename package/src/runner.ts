@@ -14,9 +14,9 @@ import type { Json } from "./harness/grading.js";
 import { type RunFile, mainOne, mainRun } from "./harness/run.js";
 
 /** One wire entry of a santa-wire/v1 vector (runner-contract-wire §1). The runner
- *  trusts the vector shape (schema-validated upstream); version is an input the
- *  contract requires us to accept — fleet's serializers have no version knob, so
- *  it does not alter behavior here: a v6 entry takes the same path as a v5 one. */
+ *  trusts the vector shape (schema-validated upstream); `version` is an input the
+ *  contract requires us to apply — fleet's transaction serializers take it as
+ *  `ergoTreeVersion`; no other kind here has a version knob. */
 export interface WireEntry {
   name: string;
   kind: string;
@@ -102,10 +102,18 @@ function runWireEntryInner(e: WireEntry): WireResult {
       // NOT deserializeEmbeddedBox (that's the in-transaction candidate form).
       // serializeBox without distinctTokenIds re-emits all fields incl. tx_id+index.
       return roundtrip(e, (b) => serializeBox(deserializeBox(b)).toBytes());
-    case "Transaction":
+    case "Transaction": {
       // ErgoLikeTransaction wire form (signed): inputs(+proofs) · dataInputs ·
-      // distinct tokenIds · outputs as embedded boxes.
-      return roundtrip(e, (b) => serializeTransaction(deserializeTransaction(b)).toBytes());
+      // distinct tokenIds · outputs as embedded boxes. The entry's version.ergoTree
+      // reaches both directions: below v3 it parses expression-framed extension
+      // values and re-emits them with the Upcast-over-Constant strip applied.
+      const treeVersion = e.version.ergoTree;
+      return roundtrip(e, (b) =>
+        serializeTransaction(deserializeTransaction(b, { ergoTreeVersion: treeVersion }), {
+          ergoTreeVersion: treeVersion
+        }).toBytes()
+      );
+    }
     default:
       // A kind outside runner.json's declared `kinds` (SigmaBoolean, Header, ErgoTree,
       // BlockTransactions: fleet has no entry point for them) is not staged by conform
